@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Scientific Calculator</title>
+  <style>
+    :root{--bg:#0f1724;--panel:#0b1220;--accent:#38bdf8;--glass:rgba(255,255,255,0.03);--btn:#111827}
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;color:#e6eef8;background:linear-gradient(180deg,#071024 0%, #071b2a 100%);display:flex;align-items:center;justify-content:center}
+    .calculator{width:360px;max-width:96%;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:16px;padding:18px;box-shadow:0 8px 30px rgba(2,6,23,0.7);}
+    .display{background:var(--panel);padding:14px;border-radius:12px;color:#dbeafe;min-height:68px;display:flex;flex-direction:column;justify-content:space-between}
+    .expr{font-size:14px;color:#a8c7df;opacity:0.9;word-break:break-all}
+    .result{font-size:22px;font-weight:600;word-break:break-all}
+    .row{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px}
+    button{background:var(--glass);border:0;padding:12px;border-radius:10px;color:#e6eef8;font-weight:600;cursor:pointer;box-shadow:inset 0 -2px 0 rgba(0,0,0,0.25);}
+    button.fn{background:transparent;color:#9fbdd6;font-weight:700}
+    button.op{background:linear-gradient(180deg,rgba(56,189,248,0.16),rgba(56,189,248,0.06));color:var(--accent)}
+    button.wide{grid-column:span 2}
+    .small{font-size:12px;padding:8px}
+    .status{display:flex;gap:10px;align-items:center;font-size:12px;color:#a8c7df}
+    .toggle{margin-left:auto;background:transparent;border:1px solid rgba(255,255,255,0.04);padding:6px;border-radius:8px}
+    footer{font-size:12px;color:#7ea7c6;margin-top:10px;text-align:center}
+    @media (max-width:420px){.row{grid-template-columns:repeat(4,1fr)}button{padding:10px}}
+  </style>
+</head>
+<body>
+  <main class="calculator" role="application" aria-label="Scientific calculator">
+    <section class="display" aria-live="polite">
+      <div class="status">
+        <div>Scientific</div>
+        <div class="toggle" id="angleToggle">Mode: <strong id="angleMode">DEG</strong></div>
+      </div>
+      <div class="expr" id="expression">0</div>
+      <div class="result" id="result">0</div>
+    </section>
+
+    <section class="row" id="buttons">
+      <!-- Row 1 -->
+      <button class="fn small" data-action="clear">AC</button>
+      <button class="fn small" data-action="back">⌫</button>
+      <button class="fn small" data-insert="(" >(</button>
+      <button class="fn small" data-insert=")">)</button>
+      <button class="fn small" data-action="ans">ANS</button>
+      <button class="op small" data-insert="/">÷</button>
+
+      <!-- Row 2 -->
+      <button class="fn" data-insert="sin(">sin</button>
+      <button class="fn" data-insert="cos(">cos</button>
+      <button class="fn" data-insert="tan(">tan</button>
+      <button class="fn" data-insert="asin(">asin</button>
+      <button class="fn" data-insert="acos(">acos</button>
+      <button class="op" data-insert="*">×</button>
+
+      <!-- Row 3 -->
+      <button class="fn" data-insert="log(">log</button>
+      <button class="fn" data-insert="ln(">ln</button>
+      <button class="fn" data-insert="sqrt(">√</button>
+      <button class="fn" data-insert="^">^</button>
+      <button class="fn" data-action="fact">x!</button>
+      <button class="op" data-insert="-">−</button>
+
+      <!-- Row 4 -->
+      <button data-insert="7">7</button>
+      <button data-insert="8">8</button>
+      <button data-insert="9">9</button>
+      <button class="fn" data-insert="pi">π</button>
+      <button class="fn" data-insert="e">e</button>
+      <button class="op" data-insert="+">+</button>
+
+      <!-- Row 5 -->
+      <button data-insert="4">4</button>
+      <button data-insert="5">5</button>
+      <button data-insert="6">6</button>
+      <button class="fn" data-action="pow2">x²</button>
+      <button class="fn" data-action="inv">1/x</button>
+      <button class="op" data-action="percent">%</button>
+
+      <!-- Row 6 -->
+      <button data-insert="1">1</button>
+      <button data-insert="2">2</button>
+      <button data-insert="3">3</button>
+      <button class="wide" data-action="equals">=</button>
+      <button data-insert="0">0</button>
+      <button data-insert=".">.</button>
+
+    </section>
+    <footer>Keyboard supported — type expressions and press Enter. Answer stored as ANS.</footer>
+  </main>
+
+  <script>
+    (()=>{
+      const exprEl=document.getElementById('expression');
+      const resEl=document.getElementById('result');
+      const buttons=document.getElementById('buttons');
+      const angleModeEl=document.getElementById('angleMode');
+
+      let expr='';
+      let ans=0;
+      let angleMode='DEG'; // or RAD
+
+      function render(){
+        exprEl.textContent=expr||'0';
+        resEl.textContent=calculatePreview(expr);
+      }
+
+      function safeReplace(s){
+        return s.replace(/×/g,'*').replace(/÷/g,'/').replace(/π/g,'pi').replace(/\^/g,'**');
+      }
+
+      function calculatePreview(input){
+        if(!input) return '0';
+        try{
+          const value = evaluateExpression(input);
+          if(Number.isFinite(value)){
+            return formatNumber(value);
+          }else return 'Error';
+        }catch(e){
+          return '';
+        }
+      }
+
+      function formatNumber(n){
+        if(Math.abs(n) < 1e-6) return '0';
+        if(Math.abs(n) > 1e12) return n.toExponential(6);
+        return parseFloat(n.toFixed(10)).toString();
+      }
+
+      function evaluateExpression(input){
+        // Prepare expression: allow only safe tokens
+        let s = input.trim();
+        // Replace unicode operators
+        s = s.replace(/×/g,'*').replace(/÷/g,'/').replace(/\^/g,'**');
+        // Replace constants
+        s = s.replace(/pi/g, 'Math.PI').replace(/\be\b/g,'Math.E');
+
+        // Replace functions with Math equivalents or custom wrappers
+        const fnMap = {
+          'sin':'_sin','cos':'_cos','tan':'_tan',
+          'asin':'_asin','acos':'_acos','atan':'_atan',
+          'sqrt':'Math.sqrt','log':'Math.log10','ln':'Math.log',
+          'sqrt':'Math.sqrt'
+        };
+        // Replace function names (word boundaries)
+        s = s.replace(/\b(sin|cos|tan|asin|acos|atan|log|ln|sqrt)\b/g, (m)=>fnMap[m]||m);
+
+        // factorial operator: replace n! with _fact(n)
+        s = s.replace(/(\d+|\))!/g, (m,p1)=>{
+          // p1 captured gives a number or ) — transform accordingly
+          if(m.endsWith('!')){
+            if(/\)$/.test(m)) return '_fact('+p1+')';
+            else return '_fact('+p1.replace('!','')+')';
+          }
+          return m;
+        });
+
+        // Replace ANS
+        s = s.replace(/ANS/g, '('+Number(ans)+')');
+
+        // Allow only numbers, Math, parentheses, operators, decimal and our helpers
+        if(/[^0-9\.\+\-\*\/\(\)\,MathPIE_e\*\*\_a-zA-Z]/.test(s)){
+          throw new Error('Invalid characters');
+        }
+
+        // Create the function with safe helpers
+        const func = new Function('_fact','_sin','_cos','_tan','_asin','_acos','_atan','_pow','_inv','_percent', 'return (' + s + ')');
+
+        // helpers
+        function _fact(n){
+          n = Math.floor(Number(n));
+          if(n<0) throw new Error('Factorial of negative');
+          if(n>170) return Infinity; // avoid overflow
+          let r=1; for(let i=2;i<=n;i++) r*=i; return r;
+        }
+
+        function toRad(x){return angleMode==='DEG'? x*Math.PI/180 : x}
+        function toDeg(x){return angleMode==='DEG'? x*180/Math.PI : x}
+
+        function _sin(x){return Math.sin(toRad(Number(x)));}
+        function _cos(x){return Math.cos(toRad(Number(x)));}
+        function _tan(x){return Math.tan(toRad(Number(x)));}
+        function _asin(x){return toDeg(Math.asin(Number(x)));}
+        function _acos(x){return toDeg(Math.acos(Number(x)));}
+        function _atan(x){return toDeg(Math.atan(Number(x)));}
+        function _pow(a,b){return Math.pow(a,b);} // not used directly but available
+        function _inv(x){return 1/Number(x);} // 1/x helper
+        function _percent(x){return Number(x)/100}
+
+        // Evaluate
+        const result = func(_fact,_sin,_cos,_tan,_asin,_acos,_atan,_pow,_inv,_percent);
+        ans = result;
+        return result;
+      }
+
+      // Button clicks
+      buttons.addEventListener('click', (e)=>{
+        const btn = e.target.closest('button');
+        if(!btn) return;
+        const insert = btn.getAttribute('data-insert');
+        const action = btn.getAttribute('data-action');
+        if(insert){
+          // Append token
+          expr = expr === '0' ? String(insert) : expr + String(insert);
+        }else if(action){
+          handleAction(action);
+        }
+        render();
+      });
+
+      function handleAction(action){
+        switch(action){
+          case 'clear': expr=''; ans=0; resEl.textContent='0'; break;
+          case 'back': expr=expr.slice(0,-1); break;
+          case 'equals':
+            try{ const v = evaluateExpression(expr); resEl.textContent = formatNumber(v); expr = String(v); }
+            catch(e){ resEl.textContent='Error'; }
+            break;
+          case 'ans': expr += 'ANS'; break;
+          case 'fact': expr += '!'; break;
+          case 'pow2': expr = '('+expr+')**2'; break;
+          case 'inv': expr = '1/('+expr+')'; break;
+          case 'percent': expr = '('+expr+')/100'; break;
+        }
+      }
+
+      // Angle toggle
+      document.getElementById('angleToggle').addEventListener('click', ()=>{
+        angleMode = angleMode==='DEG' ? 'RAD' : 'DEG';
+        angleModeEl.textContent = angleMode;
+        render();
+      });
+
+      // Keyboard support
+      window.addEventListener('keydown', (e)=>{
+        if(e.key === 'Enter') { e.preventDefault(); handleAction('equals'); }
+        else if(e.key === 'Backspace') { e.preventDefault(); handleAction('back'); }
+        else if(e.key === 'Escape') { e.preventDefault(); handleAction('clear'); }
+        else {
+          const allowed = '0123456789.+-*/()%^';
+          if(allowed.includes(e.key)){
+            expr = expr === '0' ? e.key : expr + e.key;
+            render();
+          }
+        }
+      });
+
+      // Init
+      expr=''; render();
+
+    })();
+  </script>
+</body>
+</html>
